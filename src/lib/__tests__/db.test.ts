@@ -67,7 +67,11 @@ describe("openDatabase e getDb", () => {
         )
         .all() as Array<{ name: string }>;
       expect(tables.map((t) => t.name)).toEqual(
-        expect.arrayContaining(["schema_migrations", "settings"]),
+        expect.arrayContaining([
+          "fixed_expenses",
+          "schema_migrations",
+          "settings",
+        ]),
       );
 
       const settingsCols = db
@@ -77,6 +81,16 @@ describe("openDatabase e getDb", () => {
         "key",
         "value",
         "updated_at",
+      ]);
+
+      const seededRates = db
+        .prepare(
+          "SELECT key, value FROM settings WHERE key IN ('exchange_rate_USD', 'exchange_rate_EUR') ORDER BY key",
+        )
+        .all() as Array<{ key: string; value: string }>;
+      expect(seededRates).toEqual([
+        { key: "exchange_rate_EUR", value: "6.20" },
+        { key: "exchange_rate_USD", value: "5.80" },
       ]);
     } finally {
       db.close();
@@ -152,6 +166,31 @@ describe("runMigrations", () => {
         .get();
       expect(migration99).toBeUndefined();
       expect(db.isTransaction).toBe(false);
+    } finally {
+      db.close();
+    }
+  });
+
+  it("não sobrescreve taxas de câmbio já editadas pelo usuário ao aplicar migration v2", () => {
+    const db = new DatabaseSync(":memory:");
+    try {
+      runMigrations(db, [MIGRATIONS[0]!]);
+      db.prepare(
+        "INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)",
+      ).run("exchange_rate_USD", "6.05", "2026-01-01T00:00:00.000Z");
+
+      const applied = runMigrations(db, MIGRATIONS);
+      expect(applied).toEqual([2]);
+
+      const rows = db
+        .prepare(
+          "SELECT key, value FROM settings WHERE key IN ('exchange_rate_USD', 'exchange_rate_EUR') ORDER BY key",
+        )
+        .all() as Array<{ key: string; value: string }>;
+      expect(rows).toEqual([
+        { key: "exchange_rate_EUR", value: "6.20" },
+        { key: "exchange_rate_USD", value: "6.05" },
+      ]);
     } finally {
       db.close();
     }
