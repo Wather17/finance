@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   convertToBrlCents,
+  formatCentsAsInput,
+  formatCurrencyCents,
   getMonthlyEquivalentCents,
   getNextDueDate,
   parseAmountToCents,
@@ -228,5 +230,79 @@ describe("parseAmountToCents e validações", () => {
       existingNonMonthly,
     );
     expect(validCycleSwitch.ok).toBe(true);
+  });
+
+  it("formata valores em moeda/input e rejeita payloads inválidos em criação e patch", () => {
+    expect(formatCurrencyCents(12345, "BRL")).toContain("123,45");
+    expect(formatCentsAsInput(12345)).toBe("123,45");
+    expect(parseAmountToCents("1.234.567")).toBe(123456700);
+    expect(parseAmountToCents("1.23.45")).toBeNull();
+    expect(parseAmountToCents("1,2,3")).toBeNull();
+
+    expect(validateCreateFixedExpense(null).ok).toBe(false);
+    expect(
+      validateCreateFixedExpense({
+        name: "a".repeat(121),
+        amount: "abc",
+        currency: "BRL",
+        billing_cycle: "weekly",
+        due_day: 32,
+        next_due_date: "2026-02-31",
+        status: "unknown",
+        notes: 123,
+      }).ok,
+    ).toBe(false);
+
+    expect(
+      validateCreateFixedExpense({
+        name: "Domínio",
+        currency: "BRL",
+        billing_cycle: "annual",
+        notes: "x".repeat(501),
+      }).ok,
+    ).toBe(false);
+
+    const createdPaused = validateCreateFixedExpense({
+      name: "Seguro",
+      amount_cents: 50000,
+      currency: "BRL",
+      billing_cycle: "annual",
+      next_due_date: "2026-10-10",
+      status: "paused",
+      notes: "Anual",
+    });
+    expect(createdPaused.ok).toBe(true);
+
+    const existing = makeExpense();
+    expect(validatePatchFixedExpense(null, existing).ok).toBe(false);
+    expect(validatePatchFixedExpense({}, existing).ok).toBe(false);
+
+    const invalidPatchFields = validatePatchFixedExpense(
+      {
+        name: "",
+        currency: "GBP",
+        billing_cycle: "daily",
+        status: "deleted",
+        notes: 99,
+      },
+      existing,
+    );
+    expect(invalidPatchFields.ok).toBe(false);
+
+    const validPatchFields = validatePatchFixedExpense(
+      {
+        name: "Internet Atualizada",
+        currency: "USD",
+        next_due_date: "2026-05-01",
+        notes: null,
+      },
+      existing,
+    );
+    expect(validPatchFields.ok).toBe(true);
+    if (validPatchFields.ok) {
+      expect(validPatchFields.data.name).toBe("Internet Atualizada");
+      expect(validPatchFields.data.currency).toBe("USD");
+      expect(validPatchFields.data.notes).toBe("");
+    }
   });
 });

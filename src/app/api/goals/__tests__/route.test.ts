@@ -381,6 +381,83 @@ describe("API /api/goals e /api/goals/[id]/transactions", () => {
       { params: Promise.resolve({ id: "9999", txId: "1" }) },
     );
     expect(notFoundTxDel.status).toBe(404);
+
+    const invalidIdPatch = await patchGoal(
+      jsonRequest("http://localhost/api/goals/abc", "PATCH", { name: "X" }),
+      { params: Promise.resolve({ id: "abc" }) },
+    );
+    expect(invalidIdPatch.status).toBe(400);
+
+    const malformedJsonPatch = await patchGoal(
+      jsonRequest("http://localhost/api/goals/1", "PATCH", "{bad-json"),
+      { params: Promise.resolve({ id: "1" }) },
+    );
+    expect(malformedJsonPatch.status).toBe(400);
+
+    const invalidIdDelete = await deleteGoal(
+      new Request("http://localhost/api/goals/abc", { method: "DELETE" }),
+      { params: Promise.resolve({ id: "abc" }) },
+    );
+    expect(invalidIdDelete.status).toBe(400);
+
+    const createdGoalRes = await createGoal(
+      jsonRequest("http://localhost/api/goals", "POST", {
+        name: "Fundo",
+        kind: "custom",
+        target_mode: "fixed_amount",
+        target_amount_cents: 100000,
+      }),
+    );
+    expect(createdGoalRes.status).toBe(201);
+    const createdGoal = (await createdGoalRes.json()) as { item: GoalWithDerived };
+
+    const invalidPayloadPatch = await patchGoal(
+      jsonRequest(`http://localhost/api/goals/${createdGoal.item.id}`, "PATCH", {
+        name: "",
+      }),
+      { params: Promise.resolve({ id: String(createdGoal.item.id) }) },
+    );
+    expect(invalidPayloadPatch.status).toBe(400);
+
+    const invalidIdPostTx = await createTransaction(
+      jsonRequest("http://localhost/api/goals/abc/transactions", "POST", {
+        type: "deposit",
+        amount_cents: 1000,
+        occurred_on: "2026-03-01",
+      }),
+      { params: Promise.resolve({ id: "abc" }) },
+    );
+    expect(invalidIdPostTx.status).toBe(400);
+
+    const malformedPostTx = await createTransaction(
+      jsonRequest(
+        `http://localhost/api/goals/${createdGoal.item.id}/transactions`,
+        "POST",
+        "{bad-json",
+      ),
+      { params: Promise.resolve({ id: String(createdGoal.item.id) }) },
+    );
+    expect(malformedPostTx.status).toBe(400);
+
+    const invalidPayloadPostTx = await createTransaction(
+      jsonRequest(
+        `http://localhost/api/goals/${createdGoal.item.id}/transactions`,
+        "POST",
+        { type: "invalid", amount_cents: -1 },
+      ),
+      { params: Promise.resolve({ id: String(createdGoal.item.id) }) },
+    );
+    expect(invalidPayloadPostTx.status).toBe(400);
+
+    const notFoundPostTx = await createTransaction(
+      jsonRequest("http://localhost/api/goals/9999/transactions", "POST", {
+        type: "deposit",
+        amount_cents: 1000,
+        occurred_on: "2026-03-01",
+      }),
+      { params: Promise.resolve({ id: "9999" }) },
+    );
+    expect(notFoundPostTx.status).toBe(404);
   });
 
   it("persiste, calcula projeção, atualiza, limpa para null e rejeita monthly_contribution_cents inválido", async () => {
