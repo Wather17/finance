@@ -172,4 +172,75 @@ describe("API /api/dashboard", () => {
       free_to_spend_cents: null,
     });
   });
+
+  it("integra aportes planejados das caixinhas na margem livre e na projeção da reserva", async () => {
+    await createExpense(
+      jsonRequest("http://localhost/api/fixed-expenses", "POST", {
+        name: "Aluguel",
+        amount_cents: 200000,
+        currency: "BRL",
+        billing_cycle: "monthly",
+        due_day: 5,
+      }),
+    );
+
+    await putIncome(
+      jsonRequest("http://localhost/api/settings/income", "PUT", {
+        monthly_net_income_cents: 500000,
+      }),
+    );
+
+    const efRes = await createGoal(
+      jsonRequest("http://localhost/api/goals", "POST", {
+        name: "Reserva de Emergência",
+        kind: "emergency_fund",
+        target_mode: "months_of_fixed_expenses",
+        target_months: 6, // R$ 12.000,00
+        monthly_contribution_cents: 100000, // R$ 1.000,00/mês
+      }),
+    );
+    const { item: ef } = (await efRes.json()) as { item: { id: number } };
+
+    await createTransaction(
+      jsonRequest(
+        `http://localhost/api/goals/${ef.id}/transactions`,
+        "POST",
+        {
+          type: "deposit",
+          amount_cents: 500000, // R$ 5.000,00 -> faltam R$ 7.000,00 (7 meses)
+          occurred_on: "2026-03-01",
+        },
+      ),
+      { params: Promise.resolve({ id: String(ef.id) }) },
+    );
+
+    await createGoal(
+      jsonRequest("http://localhost/api/goals", "POST", {
+        name: "Viagem",
+        kind: "custom",
+        target_mode: "fixed_amount",
+        target_amount_cents: 300000,
+        monthly_contribution_cents: 50000, // R$ 500,00/mês
+      }),
+    );
+
+    const res = await getDashboard(
+      new Request("http://localhost/api/dashboard?referenceDate=2026-03-02"),
+    );
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as DashboardSummary;
+
+    expect(body.income_summary).toEqual({
+      monthly_net_income_cents: 500000,
+      fixed_costs_brl_cents: 200000,
+      remaining_after_fixed_cents: 300000,
+      planned_contributions_cents: 150000,
+      free_to_spend_cents: 150000,
+    });
+    expect(body.emergency_fund.remaining_to_target_cents).toBe(700000);
+    expect(body.emergency_fund.planned_monthly_contribution_cents).toBe(100000);
+    expect(body.emergency_fund.estimated_months_to_target).toBe(7);
+    expect(body.goals.items[0]?.estimated_months_to_target).toBe(7);
+    expect(body.goals.items[1]?.estimated_months_to_target).toBe(6);
+  });
 });

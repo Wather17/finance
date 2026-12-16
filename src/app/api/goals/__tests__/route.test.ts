@@ -382,4 +382,93 @@ describe("API /api/goals e /api/goals/[id]/transactions", () => {
     );
     expect(notFoundTxDel.status).toBe(404);
   });
+
+  it("persiste, calcula projeção, atualiza, limpa para null e rejeita monthly_contribution_cents inválido", async () => {
+    await createExpense(
+      jsonRequest("http://localhost/api/fixed-expenses", "POST", {
+        name: "Aluguel",
+        amount_cents: 100000,
+        currency: "BRL",
+        billing_cycle: "monthly",
+        due_day: 5,
+      }),
+    );
+
+    // Valor inválido (<= 0 ou decimal) -> 400
+    const badZero = await createGoal(
+      jsonRequest("http://localhost/api/goals", "POST", {
+        name: "Reserva",
+        kind: "emergency_fund",
+        target_mode: "months_of_fixed_expenses",
+        target_months: 6,
+        monthly_contribution_cents: 0,
+      }),
+    );
+    expect(badZero.status).toBe(400);
+
+    const badFloat = await createGoal(
+      jsonRequest("http://localhost/api/goals", "POST", {
+        name: "Reserva",
+        kind: "emergency_fund",
+        target_mode: "months_of_fixed_expenses",
+        target_months: 6,
+        monthly_contribution_cents: 150.5,
+      }),
+    );
+    expect(badFloat.status).toBe(400);
+
+    // Criação com R$ 150,00/mês para meta de R$ 6.000,00 -> 40 meses
+    const createRes = await createGoal(
+      jsonRequest("http://localhost/api/goals", "POST", {
+        name: "Reserva",
+        kind: "emergency_fund",
+        target_mode: "months_of_fixed_expenses",
+        target_months: 6,
+        monthly_contribution_cents: 15000,
+      }),
+    );
+    expect(createRes.status).toBe(201);
+    const created = (await createRes.json()) as {
+      item: GoalWithDerived;
+      summary: GoalsOverview["summary"];
+    };
+    expect(created.item.monthly_contribution_cents).toBe(15000);
+    expect(created.item.remaining_to_target_cents).toBe(600000);
+    expect(created.item.estimated_months_to_target).toBe(40);
+    expect(created.summary.total_planned_monthly_contribution_cents).toBe(15000);
+    expect(created.summary.emergency_fund_estimated_months).toBe(40);
+
+    // Atualiza para R$ 250,00/mês -> 24 meses
+    const patchAmount = await patchGoal(
+      jsonRequest(`http://localhost/api/goals/${created.item.id}`, "PATCH", {
+        monthly_contribution_cents: 25000,
+      }),
+      { params: Promise.resolve({ id: String(created.item.id) }) },
+    );
+    expect(patchAmount.status).toBe(200);
+    const updatedBody = (await patchAmount.json()) as { item: GoalWithDerived };
+    expect(updatedBody.item.monthly_contribution_cents).toBe(25000);
+    expect(updatedBody.item.estimated_months_to_target).toBe(24);
+
+    // Limpa aporte mensal planejado para null -> estimated_months_to_target: null
+    const patchNull = await patchGoal(
+      jsonRequest(`http://localhost/api/goals/${created.item.id}`, "PATCH", {
+        monthly_contribution_cents: null,
+      }),
+      { params: Promise.resolve({ id: String(created.item.id) }) },
+    );
+    expect(patchNull.status).toBe(200);
+    const clearedBody = (await patchNull.json()) as {
+      item: GoalWithDerived;
+      summary: GoalsOverview["summary"];
+    };
+    expect(clearedBody.item.monthly_contribution_cents).toBeNull();
+    expect(clearedBody.item.estimated_months_to_target).toBeNull();
+    expect(clearedBody.summary.total_planned_monthly_contribution_cents).toBe(0);
+
+    // Confirma persistência do null após fechar e reabrir o banco
+    closeDb();
+    const afterReload = (await (await getGoals()).json()) as GoalsOverview;
+    expect(afterReload.items[0]?.monthly_contribution_cents).toBeNull();
+  });
 });
