@@ -20,6 +20,37 @@ export const MIGRATIONS: Migration[] = [
       `);
     },
   },
+  {
+    version: 2,
+    name: "create_fixed_expenses_and_exchange_rates",
+    up: (db) => {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS fixed_expenses (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          name TEXT NOT NULL,
+          amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
+          currency TEXT NOT NULL CHECK (currency IN ('BRL', 'USD', 'EUR')),
+          billing_cycle TEXT NOT NULL CHECK (billing_cycle IN ('weekly', 'monthly', 'quarterly', 'annual')),
+          due_day INTEGER CHECK (due_day IS NULL OR (due_day >= 1 AND due_day <= 31)),
+          next_due_date TEXT,
+          status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'paused')),
+          notes TEXT NOT NULL DEFAULT '',
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_fixed_expenses_status
+          ON fixed_expenses (status);
+      `);
+
+      const now = new Date().toISOString();
+      const seedSetting = db.prepare(
+        "INSERT OR IGNORE INTO settings (key, value, updated_at) VALUES (?, ?, ?)",
+      );
+      seedSetting.run("exchange_rate_USD", "5.80", now);
+      seedSetting.run("exchange_rate_EUR", "6.20", now);
+    },
+  },
 ];
 
 /**
