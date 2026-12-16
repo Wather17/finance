@@ -51,6 +51,42 @@ export const MIGRATIONS: Migration[] = [
       seedSetting.run("exchange_rate_EUR", "6.20", now);
     },
   },
+  {
+    version: 3,
+    name: "create_goals_and_goal_transactions",
+    up: (db) => {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS goals (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          name TEXT NOT NULL,
+          kind TEXT NOT NULL CHECK (kind IN ('emergency_fund', 'custom')),
+          target_mode TEXT NOT NULL CHECK (target_mode IN ('fixed_amount', 'months_of_fixed_expenses')),
+          target_amount_cents INTEGER CHECK (target_amount_cents IS NULL OR target_amount_cents > 0),
+          target_months REAL CHECK (target_months IS NULL OR target_months > 0),
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL,
+          CHECK (
+            (target_mode = 'fixed_amount' AND target_amount_cents IS NOT NULL AND target_months IS NULL)
+            OR
+            (target_mode = 'months_of_fixed_expenses' AND target_months IS NOT NULL AND target_amount_cents IS NULL)
+          )
+        );
+
+        CREATE TABLE IF NOT EXISTS goal_transactions (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          goal_id INTEGER NOT NULL REFERENCES goals(id) ON DELETE CASCADE,
+          type TEXT NOT NULL CHECK (type IN ('deposit', 'withdraw')),
+          amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
+          occurred_on TEXT NOT NULL,
+          note TEXT NOT NULL DEFAULT '',
+          created_at TEXT NOT NULL
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_goal_transactions_goal_occurred
+          ON goal_transactions (goal_id, occurred_on);
+      `);
+    },
+  },
 ];
 
 /**
