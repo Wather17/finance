@@ -3,7 +3,11 @@
 import Link from "next/link";
 import { useCallback, useState } from "react";
 import { formatCurrencyCents } from "@/lib/expenses";
-import { formatMonthsPtBr, type GoalWithDerived } from "@/lib/goals";
+import {
+  formatMonthsDurationPtBr,
+  formatMonthsPtBr,
+  type GoalWithDerived,
+} from "@/lib/goals";
 import type { GoalsOverview } from "@/lib/goals-repository";
 import { GoalCard } from "@/components/goals/GoalCard";
 import { GoalForm } from "@/components/goals/GoalForm";
@@ -108,6 +112,12 @@ export function GoalsWorkspace({ initialData }: GoalsWorkspaceProps) {
             {summary.goals_count === 1
               ? "caixinha cadastrada"
               : "caixinhas cadastradas"}
+            {summary.total_planned_monthly_contribution_cents > 0
+              ? ` · Aportes planejados: ${formatCurrencyCents(
+                  summary.total_planned_monthly_contribution_cents,
+                  "BRL",
+                )}/mês`
+              : ""}
           </p>
         </div>
 
@@ -131,6 +141,13 @@ export function GoalsWorkspace({ initialData }: GoalsWorkspaceProps) {
                   {formatMonthsPtBr(summary.emergency_fund_months_covered)} meses
                 </strong>{" "}
                 do custo fixo atual
+                {summary.emergency_fund_estimated_months === 0
+                  ? " · Meta atingida"
+                  : summary.emergency_fund_estimated_months !== null
+                    ? ` · faltam ${formatMonthsDurationPtBr(
+                        summary.emergency_fund_estimated_months,
+                      )}`
+                    : ""}
               </>
             ) : (
               "Cadastre despesas fixas para calcular a cobertura em meses"

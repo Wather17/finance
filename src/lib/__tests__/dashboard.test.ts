@@ -37,6 +37,7 @@ function makeGoal(
     target_mode: "months_of_fixed_expenses",
     target_amount_cents: null,
     target_months: 6,
+    monthly_contribution_cents: null,
     created_at: "2026-01-01T00:00:00.000Z",
     updated_at: "2026-01-01T00:00:00.000Z",
     ...overrides,
@@ -62,8 +63,11 @@ describe("buildDashboardSummary", () => {
       count: 0,
       total_balance_cents: 0,
       total_target_cents: 0,
+      remaining_to_target_cents: 0,
       progress_percent: 0,
       months_covered: null,
+      planned_monthly_contribution_cents: 0,
+      estimated_months_to_target: null,
       has_fixed_expenses: false,
     });
     expect(summary.income_summary).toEqual({
@@ -343,5 +347,71 @@ describe("buildDashboardSummary", () => {
       planned_contributions_cents: 30000,
       free_to_spend_cents: -80000,
     });
+  });
+
+  it("deduz aportes planejados das caixinhas em free_to_spend_cents e projeta meses da reserva", () => {
+    const expenses: FixedExpenseRecord[] = [
+      makeExpense({
+        id: 1,
+        name: "Aluguel",
+        amount_cents: 200000,
+      }),
+    ];
+    const goals: GoalRecord[] = [
+      makeGoal({
+        id: 1,
+        name: "Reserva Principal",
+        kind: "emergency_fund",
+        target_mode: "months_of_fixed_expenses",
+        target_months: 6, // 1.200.000 cents
+        monthly_contribution_cents: 150000,
+      }),
+      makeGoal({
+        id: 2,
+        name: "Viagem",
+        kind: "custom",
+        target_mode: "fixed_amount",
+        target_amount_cents: 400000,
+        target_months: null,
+        monthly_contribution_cents: 50000,
+      }),
+    ];
+
+    const summary = buildDashboardSummary({
+      expenses,
+      exchangeRates: RATES,
+      goals,
+      goalBalancesById: { 1: 400000, 2: 100000 },
+      monthlyNetIncomeCents: 500000,
+      referenceDate: "2026-03-01",
+    });
+
+    // Soma dos aportes = 150000 + 50000 = 200000; sobra após fixos = 300000; livre = 100000
+    expect(summary.income_summary).toEqual({
+      monthly_net_income_cents: 500000,
+      fixed_costs_brl_cents: 200000,
+      remaining_after_fixed_cents: 300000,
+      planned_contributions_cents: 200000,
+      free_to_spend_cents: 100000,
+    });
+    // Reserva: meta 1200000, saldo 400000, déficit 800000 / 150000 = 5.33 -> 6 meses
+    expect(summary.emergency_fund.remaining_to_target_cents).toBe(800000);
+    expect(summary.emergency_fund.planned_monthly_contribution_cents).toBe(
+      150000,
+    );
+    expect(summary.emergency_fund.estimated_months_to_target).toBe(6);
+
+    // Respeita override explícito quando passado
+    const overridden = buildDashboardSummary({
+      expenses,
+      exchangeRates: RATES,
+      goals,
+      goalBalancesById: { 1: 400000, 2: 100000 },
+      monthlyNetIncomeCents: 500000,
+      plannedContributionsCents: 25000,
+      referenceDate: "2026-03-01",
+    });
+    expect(overridden.income_summary.planned_contributions_cents).toBe(25000);
+    expect(overridden.income_summary.free_to_spend_cents).toBe(275000);
   });
 });

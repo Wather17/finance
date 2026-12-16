@@ -206,4 +206,56 @@ describe("runMigrations", () => {
       db.close();
     }
   });
+
+  it("aplica migration v4 em banco v3 existente preservando caixinhas e validando CHECK > 0", () => {
+    const db = new DatabaseSync(":memory:");
+    try {
+      const v1to3 = MIGRATIONS.filter((m) => m.version <= 3);
+      expect(runMigrations(db, v1to3)).toEqual([1, 2, 3]);
+
+      db.prepare(
+        `INSERT INTO goals (
+          name,
+          kind,
+          target_mode,
+          target_amount_cents,
+          target_months,
+          created_at,
+          updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      ).run(
+        "Reserva Pré-v4",
+        "emergency_fund",
+        "months_of_fixed_expenses",
+        null,
+        6,
+        "2026-01-01T00:00:00.000Z",
+        "2026-01-01T00:00:00.000Z",
+      );
+
+      expect(runMigrations(db, MIGRATIONS)).toEqual([4]);
+      expect(runMigrations(db, MIGRATIONS)).toEqual([]);
+
+      const existing = db
+        .prepare(
+          "SELECT name, monthly_contribution_cents FROM goals WHERE name = ?",
+        )
+        .get("Reserva Pré-v4") as {
+        name: string;
+        monthly_contribution_cents: number | null;
+      };
+      expect(existing).toEqual({
+        name: "Reserva Pré-v4",
+        monthly_contribution_cents: null,
+      });
+
+      expect(() =>
+        db
+          .prepare("UPDATE goals SET monthly_contribution_cents = 0 WHERE name = ?")
+          .run("Reserva Pré-v4"),
+      ).toThrow();
+    } finally {
+      db.close();
+    }
+  });
 });

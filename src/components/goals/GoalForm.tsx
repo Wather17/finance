@@ -48,6 +48,11 @@ export function GoalForm({
       ? formatMonthsAsInput(editingGoal.target_months)
       : "6",
   );
+  const [monthlyContributionInput, setMonthlyContributionInput] = useState(
+    editingGoal?.monthly_contribution_cents
+      ? formatCentsAsInput(editingGoal.monthly_contribution_cents)
+      : "",
+  );
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -69,6 +74,18 @@ export function GoalForm({
       return;
     }
 
+    const trimmedContribution = monthlyContributionInput.trim();
+    let monthlyContributionCents: number | null = null;
+    if (trimmedContribution !== "") {
+      monthlyContributionCents = parseAmountToCents(trimmedContribution);
+      if (monthlyContributionCents === null) {
+        setError(
+          "Informe um aporte mensal planejado positivo em reais (ex.: 150,00) ou deixe em branco.",
+        );
+        return;
+      }
+    }
+
     let payload: Record<string, unknown>;
 
     if (targetMode === "fixed_amount") {
@@ -82,6 +99,7 @@ export function GoalForm({
         kind,
         target_mode: targetMode,
         target_amount_cents: targetAmountCents,
+        monthly_contribution_cents: monthlyContributionCents,
       };
     } else {
       const targetMonths = parseDecimalInput(targetMonthsInput);
@@ -94,6 +112,7 @@ export function GoalForm({
         kind,
         target_mode: targetMode,
         target_months: Math.round(targetMonths * 100) / 100,
+        monthly_contribution_cents: monthlyContributionCents,
       };
     }
 
@@ -263,6 +282,28 @@ export function GoalForm({
               ) : null}
             </div>
           )}
+
+          <div className="sm:col-span-2">
+            <label
+              htmlFor="goal-monthly-contribution"
+              className="block text-xs font-medium text-slate-700"
+            >
+              Aporte mensal planejado (R$ / mês)
+            </label>
+            <input
+              id="goal-monthly-contribution"
+              type="text"
+              inputMode="decimal"
+              value={monthlyContributionInput}
+              onChange={(e) => setMonthlyContributionInput(e.target.value)}
+              placeholder="Ex.: 150,00 (opcional — deixe em branco se não houver)"
+              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20"
+            />
+            <p className="mt-1 text-xs text-slate-500">
+              Opcional. Usado para projetar em quantos meses a meta será
+              atingida e deduzido da margem livre no painel principal.
+            </p>
+          </div>
         </div>
 
         {error ? (

@@ -1,6 +1,10 @@
 import Link from "next/link";
 import { formatCurrencyCents } from "@/lib/expenses";
-import { formatMonthsPtBr, type GoalWithDerived } from "@/lib/goals";
+import {
+  formatMonthsDurationPtBr,
+  formatMonthsPtBr,
+  type GoalWithDerived,
+} from "@/lib/goals";
 
 interface GoalsOverviewBlockProps {
   items: GoalWithDerived[];
@@ -122,6 +126,69 @@ export function GoalsOverviewBlock({
                       style={{ width: `${barWidth}%` }}
                     />
                   </div>
+
+                  <p className="mt-1.5 text-xs text-slate-600">
+                    {goal.monthly_contribution_cents !== null ? (
+                      goal.effective_target_cents <= 0 ? (
+                        <>
+                          Aporte:{" "}
+                          <strong className="font-medium text-slate-800">
+                            {formatCurrencyCents(
+                              goal.monthly_contribution_cents,
+                              "BRL",
+                            )}
+                            /mês
+                          </strong>{" "}
+                          · projeção aguarda custo fixo
+                        </>
+                      ) : goal.estimated_months_to_target === 0 ? (
+                        <>
+                          Aporte:{" "}
+                          <strong className="font-medium text-slate-800">
+                            {formatCurrencyCents(
+                              goal.monthly_contribution_cents,
+                              "BRL",
+                            )}
+                            /mês
+                          </strong>{" "}
+                          ·{" "}
+                          <strong className="font-medium text-emerald-700">
+                            Meta atingida
+                          </strong>
+                        </>
+                      ) : goal.estimated_months_to_target !== null ? (
+                        <>
+                          Com{" "}
+                          <strong className="font-medium text-slate-800">
+                            {formatCurrencyCents(
+                              goal.monthly_contribution_cents,
+                              "BRL",
+                            )}
+                            /mês
+                          </strong>
+                          ,{" "}
+                          {goal.estimated_months_to_target === 1
+                            ? "falta"
+                            : "faltam"}{" "}
+                          <strong className="font-medium text-emerald-700">
+                            {formatMonthsDurationPtBr(
+                              goal.estimated_months_to_target,
+                            )}
+                          </strong>{" "}
+                          para atingir a meta
+                        </>
+                      ) : null
+                    ) : goal.estimated_months_to_target === 0 ? (
+                      <>
+                        <strong className="font-medium text-emerald-700">
+                          Meta atingida
+                        </strong>{" "}
+                        · sem aporte planejado
+                      </>
+                    ) : (
+                      "Sem aporte mensal planejado"
+                    )}
+                  </p>
                 </div>
               </li>
             );

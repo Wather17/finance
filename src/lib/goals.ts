@@ -25,6 +25,7 @@ export interface GoalRecord {
   target_mode: GoalTargetMode;
   target_amount_cents: number | null;
   target_months: number | null;
+  monthly_contribution_cents: number | null;
   created_at: string;
   updated_at: string;
 }
@@ -44,6 +45,8 @@ export interface GoalWithDerived extends GoalRecord {
   effective_target_cents: number;
   progress_percent: number;
   months_covered: number | null;
+  remaining_to_target_cents: number;
+  estimated_months_to_target: number | null;
 }
 
 export interface GoalsSummary {
@@ -55,6 +58,9 @@ export interface GoalsSummary {
   emergency_fund_progress_percent: number;
   emergency_fund_months_covered: number | null;
   monthly_fixed_total_brl_cents: number;
+  total_planned_monthly_contribution_cents: number;
+  emergency_fund_planned_contribution_cents: number;
+  emergency_fund_estimated_months: number | null;
 }
 
 export interface CreateGoalInput {
@@ -63,6 +69,7 @@ export interface CreateGoalInput {
   target_mode: GoalTargetMode;
   target_amount_cents: number | null;
   target_months: number | null;
+  monthly_contribution_cents: number | null;
 }
 
 export interface UpdateGoalInput {
@@ -71,6 +78,7 @@ export interface UpdateGoalInput {
   target_mode?: GoalTargetMode;
   target_amount_cents?: number | null;
   target_months?: number | null;
+  monthly_contribution_cents?: number | null;
 }
 
 export interface CreateGoalTransactionInput {
@@ -135,6 +143,45 @@ function resolvePositiveCents(
   }
 
   errors[centsKey] = requiredMessage;
+  return null;
+}
+
+function resolveOptionalPositiveCents(
+  body: Record<string, unknown>,
+  centsKey: string,
+  amountKey: string,
+  errors: Record<string, string>,
+): number | null {
+  if (body[centsKey] !== undefined) {
+    const raw = body[centsKey];
+    if (raw === null) {
+      return null;
+    }
+    if (typeof raw !== "number" || !Number.isSafeInteger(raw) || raw <= 0) {
+      errors[centsKey] =
+        `${centsKey} deve ser um inteiro positivo em centavos ou null.`;
+      return null;
+    }
+    return raw;
+  }
+
+  if (body[amountKey] !== undefined) {
+    const raw = body[amountKey];
+    if (raw === null || (typeof raw === "string" && raw.trim() === "")) {
+      return null;
+    }
+    const parsed =
+      typeof raw === "number" || typeof raw === "string"
+        ? parseAmountToCents(raw)
+        : null;
+    if (parsed === null) {
+      errors[amountKey] =
+        "Aporte mensal planejado deve ser um número positivo ou vazio.";
+      return null;
+    }
+    return parsed;
+  }
+
   return null;
 }
 
@@ -223,6 +270,43 @@ export function computeMonthsCovered(
   return Math.round((currentBalanceCents / monthlyFixedTotalBrlCents) * 10) / 10;
 }
 
+/**
+ * Computes remaining amount in cents to reach the effective target (never negative).
+ */
+export function computeRemainingToTargetCents(
+  currentBalanceCents: number,
+  effectiveTargetCents: number,
+): number {
+  if (effectiveTargetCents <= 0) {
+    return 0;
+  }
+  return Math.max(0, effectiveTargetCents - currentBalanceCents);
+}
+
+/**
+ * Computes estimated integer months to reach the target using Math.ceil.
+ * Returns null if effectiveTargetCents <= 0 or no positive monthly contribution is defined,
+ * and 0 if currentBalanceCents >= effectiveTargetCents.
+ */
+export function computeEstimatedMonthsToTarget(
+  currentBalanceCents: number,
+  effectiveTargetCents: number,
+  monthlyContributionCents: number | null,
+): number | null {
+  if (effectiveTargetCents <= 0) {
+    return null;
+  }
+  if (currentBalanceCents >= effectiveTargetCents) {
+    return 0;
+  }
+  if (monthlyContributionCents === null || monthlyContributionCents <= 0) {
+    return null;
+  }
+  return Math.ceil(
+    (effectiveTargetCents - currentBalanceCents) / monthlyContributionCents,
+  );
+}
+
 export function enrichGoal(
   goal: GoalRecord,
   currentBalanceCents: number,
@@ -240,13 +324,26 @@ export function enrichGoal(
     currentBalanceCents,
     monthlyFixedTotalBrlCents,
   );
+  const monthlyContributionCents = goal.monthly_contribution_cents ?? null;
+  const remainingToTargetCents = computeRemainingToTargetCents(
+    currentBalanceCents,
+    effectiveTargetCents,
+  );
+  const estimatedMonthsToTarget = computeEstimatedMonthsToTarget(
+    currentBalanceCents,
+    effectiveTargetCents,
+    monthlyContributionCents,
+  );
 
   return {
     ...goal,
+    monthly_contribution_cents: monthlyContributionCents,
     current_balance_cents: currentBalanceCents,
     effective_target_cents: effectiveTargetCents,
     progress_percent: progressPercent,
     months_covered: monthsCovered,
+    remaining_to_target_cents: remainingToTargetCents,
+    estimated_months_to_target: estimatedMonthsToTarget,
   };
 }
 
@@ -258,13 +355,18 @@ export function summarizeGoals(
   let emergencyFundCount = 0;
   let emergencyFundBalanceCents = 0;
   let emergencyFundTargetCents = 0;
+  let totalPlannedMonthlyContributionCents = 0;
+  let emergencyFundPlannedContributionCents = 0;
 
   for (const goal of goals) {
     totalBalanceCents += goal.current_balance_cents;
+    const plannedContribution = goal.monthly_contribution_cents ?? 0;
+    totalPlannedMonthlyContributionCents += plannedContribution;
     if (goal.kind === "emergency_fund") {
       emergencyFundCount += 1;
       emergencyFundBalanceCents += goal.current_balance_cents;
       emergencyFundTargetCents += goal.effective_target_cents;
+      emergencyFundPlannedContributionCents += plannedContribution;
     }
   }
 
@@ -286,7 +388,25 @@ export function summarizeGoals(
           )
         : null,
     monthly_fixed_total_brl_cents: monthlyFixedTotalBrlCents,
+    total_planned_monthly_contribution_cents:
+      totalPlannedMonthlyContributionCents,
+    emergency_fund_planned_contribution_cents:
+      emergencyFundPlannedContributionCents,
+    emergency_fund_estimated_months:
+      emergencyFundCount > 0
+        ? computeEstimatedMonthsToTarget(
+            emergencyFundBalanceCents,
+            emergencyFundTargetCents,
+            emergencyFundPlannedContributionCents > 0
+              ? emergencyFundPlannedContributionCents
+              : null,
+          )
+        : null,
   };
+}
+
+export function formatMonthsDurationPtBr(months: number): string {
+  return `${months} ${months === 1 ? "mês" : "meses"}`;
 }
 
 export function formatMonthsPtBr(months: number): string {
@@ -340,6 +460,13 @@ export function validateCreateGoal(
     targetMonths = resolvePositiveMonths(input.target_months, errors);
   }
 
+  const monthlyContributionCents = resolveOptionalPositiveCents(
+    input,
+    "monthly_contribution_cents",
+    "monthly_contribution",
+    errors,
+  );
+
   if (Object.keys(errors).length > 0) {
     return { ok: false, errors };
   }
@@ -352,6 +479,7 @@ export function validateCreateGoal(
       target_mode: input.target_mode as GoalTargetMode,
       target_amount_cents: targetAmountCents,
       target_months: targetMonths,
+      monthly_contribution_cents: monthlyContributionCents,
     },
   };
 }
@@ -411,9 +539,21 @@ export function validatePatchGoal(
       input.target_amount_cents !== null) ||
     (input.target_amount !== undefined && input.target_amount !== null);
   const hasMonthsInput = input.target_months !== undefined;
+  const hasMonthlyContributionInput =
+    input.monthly_contribution_cents !== undefined ||
+    input.monthly_contribution !== undefined;
 
-  if (hasAmountInput || hasMonthsInput) {
+  if (hasAmountInput || hasMonthsInput || hasMonthlyContributionInput) {
     hasChanges = true;
+  }
+
+  if (hasMonthlyContributionInput) {
+    patch.monthly_contribution_cents = resolveOptionalPositiveCents(
+      input,
+      "monthly_contribution_cents",
+      "monthly_contribution",
+      errors,
+    );
   }
 
   if (!hasChanges) {
