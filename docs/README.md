@@ -5,3 +5,4 @@ Use este índice para ligar guias de uso, decisões e casos de borda do projeto.
 ## Guias
 
 - [Setup local, SQLite (`node:sqlite`) e PWA](setup.md) — pré-requisitos, variáveis de ambiente, migrations, instalação PWA e decisões arquiteturais.
+- [Despesas fixas, assinaturas e conversão de moeda](expenses.md) — endpoints REST, fórmulas de equivalência mensal, câmbio local e regras de vencimento.
