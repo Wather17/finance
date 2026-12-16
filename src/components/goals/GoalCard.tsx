@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useState } from "react";
 import { formatCurrencyCents } from "@/lib/expenses";
 import {
+  formatMonthsDurationPtBr,
   formatMonthsPtBr,
   type GoalTransactionRecord,
   type GoalTransactionType,
@@ -276,6 +277,59 @@ export function GoalCard({
             style={{ width: `${barWidth}%` }}
           />
         </div>
+
+        <p
+          data-testid={`goal-projection-${goal.id}`}
+          className="mt-2 text-xs text-slate-600"
+        >
+          {goal.monthly_contribution_cents !== null ? (
+            goal.effective_target_cents <= 0 ? (
+              <>
+                Aporte planejado:{" "}
+                <strong className="font-semibold text-slate-800">
+                  {formatCurrencyCents(goal.monthly_contribution_cents, "BRL")}/mês
+                </strong>{" "}
+                · projeção aguarda definição do custo fixo mensal
+              </>
+            ) : goal.estimated_months_to_target === 0 ? (
+              <>
+                Aporte planejado:{" "}
+                <strong className="font-semibold text-slate-800">
+                  {formatCurrencyCents(goal.monthly_contribution_cents, "BRL")}/mês
+                </strong>{" "}
+                ·{" "}
+                <strong className="font-semibold text-emerald-700">
+                  Meta atingida
+                </strong>
+              </>
+            ) : goal.estimated_months_to_target !== null ? (
+              <>
+                Com{" "}
+                <strong className="font-semibold text-slate-800">
+                  {formatCurrencyCents(goal.monthly_contribution_cents, "BRL")}/mês
+                </strong>
+                ,{" "}
+                {goal.estimated_months_to_target === 1
+                  ? "falta"
+                  : "faltam"}{" "}
+                <strong className="font-semibold text-emerald-700">
+                  {formatMonthsDurationPtBr(goal.estimated_months_to_target)}
+                </strong>{" "}
+                para atingir a meta (restam{" "}
+                {formatCurrencyCents(goal.remaining_to_target_cents, "BRL")})
+              </>
+            ) : null
+          ) : goal.estimated_months_to_target === 0 ? (
+            <>
+              <strong className="font-semibold text-emerald-700">
+                Meta atingida
+              </strong>{" "}
+              · sem aporte mensal planejado
+            </>
+          ) : (
+            "Sem aporte mensal planejado"
+          )}
+        </p>
       </div>
 
       {txFormType ? (

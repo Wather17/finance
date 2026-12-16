@@ -87,6 +87,22 @@ export const MIGRATIONS: Migration[] = [
       `);
     },
   },
+  {
+    version: 4,
+    name: "add_goal_monthly_contribution",
+    up: (db) => {
+      const cols = db
+        .prepare("PRAGMA table_info(goals)")
+        .all() as Array<{ name: string }>;
+      if (!cols.some((col) => col.name === "monthly_contribution_cents")) {
+        db.exec(`
+          ALTER TABLE goals
+          ADD COLUMN monthly_contribution_cents INTEGER
+          CHECK (monthly_contribution_cents IS NULL OR monthly_contribution_cents > 0);
+        `);
+      }
+    },
+  },
 ];
 
 /**

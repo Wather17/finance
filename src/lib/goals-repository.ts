@@ -44,6 +44,7 @@ const GOAL_COLUMNS = `
   target_mode,
   target_amount_cents,
   target_months,
+  monthly_contribution_cents,
   created_at,
   updated_at
 `;
@@ -184,9 +185,10 @@ export function createGoal(
         target_mode,
         target_amount_cents,
         target_months,
+        monthly_contribution_cents,
         created_at,
         updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .run(
       input.name,
@@ -194,6 +196,7 @@ export function createGoal(
       input.target_mode,
       targetAmountCents,
       targetMonths,
+      input.monthly_contribution_cents ?? null,
       now,
       now,
     );
@@ -226,6 +229,10 @@ export function updateGoal(
     nextMode === "months_of_fixed_expenses"
       ? (patch.target_months ?? existing.target_months)
       : null;
+  const nextMonthlyContributionCents =
+    patch.monthly_contribution_cents !== undefined
+      ? patch.monthly_contribution_cents
+      : existing.monthly_contribution_cents;
   const now = new Date().toISOString();
 
   db.prepare(
@@ -235,6 +242,7 @@ export function updateGoal(
          target_mode = ?,
          target_amount_cents = ?,
          target_months = ?,
+         monthly_contribution_cents = ?,
          updated_at = ?
      WHERE id = ?`,
   ).run(
@@ -243,6 +251,7 @@ export function updateGoal(
     nextMode,
     nextTargetAmountCents,
     nextTargetMonths,
+    nextMonthlyContributionCents,
     now,
     id,
   );
