@@ -216,6 +216,42 @@ describe("API /api/fixed-expenses e /api/settings/exchange-rates", () => {
       { params: Promise.resolve({ id: "abc" }) },
     );
     expect(patchInvalidId.status).toBe(400);
+
+    const patchMalformedJson = await patchExpense(
+      jsonRequest("http://localhost/api/fixed-expenses/1", "PATCH", "{bad-json"),
+      { params: Promise.resolve({ id: "1" }) },
+    );
+    expect(patchMalformedJson.status).toBe(400);
+
+    const createdRes = await createExpense(
+      jsonRequest("http://localhost/api/fixed-expenses", "POST", {
+        name: "Streaming",
+        amount_cents: 3000,
+        currency: "BRL",
+        billing_cycle: "monthly",
+        due_day: 12,
+      }),
+    );
+    expect(createdRes.status).toBe(201);
+    const created = (await createdRes.json()) as { item: { id: number } };
+
+    const patchInvalidBody = await patchExpense(
+      jsonRequest(
+        `http://localhost/api/fixed-expenses/${created.item.id}`,
+        "PATCH",
+        { amount_cents: -10 },
+      ),
+      { params: Promise.resolve({ id: String(created.item.id) }) },
+    );
+    expect(patchInvalidBody.status).toBe(400);
+
+    const deleteInvalidId = await deleteExpense(
+      new Request("http://localhost/api/fixed-expenses/abc", {
+        method: "DELETE",
+      }),
+      { params: Promise.resolve({ id: "abc" }) },
+    );
+    expect(deleteInvalidId.status).toBe(400);
   });
 
   it("atualiza e persiste taxas de câmbio recalculando totais após reabrir o banco", async () => {
@@ -236,6 +272,11 @@ describe("API /api/fixed-expenses e /api/settings/exchange-rates", () => {
       EUR: number;
     };
     expect(initialRates.EUR).toBe(6.2);
+
+    const malformedRateRes = await putRates(
+      jsonRequest("http://localhost/api/settings/exchange-rates", "PUT", "{bad"),
+    );
+    expect(malformedRateRes.status).toBe(400);
 
     const invalidRateRes = await putRates(
       jsonRequest("http://localhost/api/settings/exchange-rates", "PUT", {

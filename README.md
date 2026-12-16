@@ -45,14 +45,20 @@ Os arquivos de banco (`data/` e `*.db*`) são ignorados pelo Git.
 2. O navegador carregará o manifesto em `/manifest.webmanifest` e os ícones em `/icons/`.
 3. Clique no ícone de instalação na barra de endereços (ou no menu do navegador em **Instalar Finance**) para abrir como aplicativo standalone no notebook.
 
-## Scripts de validação
+## Scripts de validação e CI
 
 ```bash
 npm run lint
 npm run typecheck
 npm test
+npm run test:coverage
 npm run build
+npm run smoke
 ```
+
+- `npm run test:coverage`: executa o Vitest com `@vitest/coverage-v8` e exige mínimo de `80%` em `lines`, `functions` e `statements` para `src/lib/**/*.ts` e `src/app/api/**/*.ts`.
+- `npm run smoke`: executa `scripts/smoke-server.mjs` após `npm run build`, subindo o servidor em porta livre com `DATABASE_PATH` temporário isolado e validando HTTP `200` em `/api/health`, `/`, `/despesas`, `/metas`, `/manifest.webmanifest` e `/icons/icon-192x192.png`.
+- No GitHub Actions (`.github/workflows/ci.yml`), PRs e pushes para `main` rodam 3 jobs paralelos: `lint-typecheck`, `test-coverage` (com resumo em `$GITHUB_STEP_SUMMARY` e artifact `coverage`) e `build-smoke`.
 
 ## Documentação adicional
 
