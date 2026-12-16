@@ -66,6 +66,13 @@ describe("buildDashboardSummary", () => {
       months_covered: null,
       has_fixed_expenses: false,
     });
+    expect(summary.income_summary).toEqual({
+      monthly_net_income_cents: null,
+      fixed_costs_brl_cents: 0,
+      remaining_after_fixed_cents: null,
+      planned_contributions_cents: 0,
+      free_to_spend_cents: null,
+    });
     expect(summary.goals).toEqual({
       count: 0,
       total_balance_cents: 0,
@@ -273,5 +280,68 @@ describe("buildDashboardSummary", () => {
     expect(summary.emergency_fund.total_target_cents).toBe(0);
     expect(summary.emergency_fund.months_covered).toBeNull();
     expect(summary.emergency_fund.has_fixed_expenses).toBe(false);
+  });
+
+  it("calcula income_summary com margem positiva, zero e negativa", () => {
+    const expenses: FixedExpenseRecord[] = [
+      makeExpense({
+        id: 1,
+        name: "Aluguel",
+        amount_cents: 200000,
+      }),
+    ];
+
+    const positive = buildDashboardSummary({
+      expenses,
+      exchangeRates: RATES,
+      goals: [],
+      goalBalancesById: {},
+      monthlyNetIncomeCents: 500000,
+      plannedContributionsCents: 75000,
+      referenceDate: "2026-03-01",
+    });
+
+    expect(positive.income_summary).toEqual({
+      monthly_net_income_cents: 500000,
+      fixed_costs_brl_cents: 200000,
+      remaining_after_fixed_cents: 300000,
+      planned_contributions_cents: 75000,
+      free_to_spend_cents: 225000,
+    });
+
+    const zero = buildDashboardSummary({
+      expenses,
+      exchangeRates: RATES,
+      goals: [],
+      goalBalancesById: {},
+      monthlyNetIncomeCents: 200000,
+      referenceDate: "2026-03-01",
+    });
+
+    expect(zero.income_summary).toEqual({
+      monthly_net_income_cents: 200000,
+      fixed_costs_brl_cents: 200000,
+      remaining_after_fixed_cents: 0,
+      planned_contributions_cents: 0,
+      free_to_spend_cents: 0,
+    });
+
+    const negative = buildDashboardSummary({
+      expenses,
+      exchangeRates: RATES,
+      goals: [],
+      goalBalancesById: {},
+      monthlyNetIncomeCents: 150000,
+      plannedContributionsCents: 30000,
+      referenceDate: "2026-03-01",
+    });
+
+    expect(negative.income_summary).toEqual({
+      monthly_net_income_cents: 150000,
+      fixed_costs_brl_cents: 200000,
+      remaining_after_fixed_cents: -50000,
+      planned_contributions_cents: 30000,
+      free_to_spend_cents: -80000,
+    });
   });
 });

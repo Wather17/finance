@@ -6,6 +6,7 @@ import { GET as getDashboard } from "@/app/api/dashboard/route";
 import { POST as createExpense } from "@/app/api/fixed-expenses/route";
 import { POST as createGoal } from "@/app/api/goals/route";
 import { POST as createTransaction } from "@/app/api/goals/[id]/transactions/route";
+import { PUT as putIncome } from "@/app/api/settings/income/route";
 import type { DashboardSummary } from "@/lib/dashboard";
 import { closeDb } from "@/lib/db";
 
@@ -94,5 +95,81 @@ describe("API /api/dashboard", () => {
     expect(body.upcoming_due_expenses[0]?.is_urgent).toBe(true);
     expect(body.emergency_fund.months_covered).toBe(3.5);
     expect(body.goals.total_balance_cents).toBe(35000);
+    expect(body.income_summary).toEqual({
+      monthly_net_income_cents: null,
+      fixed_costs_brl_cents: 10000,
+      remaining_after_fixed_cents: null,
+      planned_contributions_cents: 0,
+      free_to_spend_cents: null,
+    });
+  });
+
+  it("reflete income_summary no GET /api/dashboard após salvar, negativar e limpar renda", async () => {
+    await createExpense(
+      jsonRequest("http://localhost/api/fixed-expenses", "POST", {
+        name: "Aluguel",
+        amount_cents: 200000,
+        currency: "BRL",
+        billing_cycle: "monthly",
+        due_day: 5,
+      }),
+    );
+
+    await putIncome(
+      jsonRequest("http://localhost/api/settings/income", "PUT", {
+        monthly_net_income_cents: 500000,
+      }),
+    );
+
+    const positiveRes = await getDashboard(
+      new Request("http://localhost/api/dashboard?referenceDate=2026-03-02"),
+    );
+    expect(positiveRes.status).toBe(200);
+    const positiveBody = (await positiveRes.json()) as DashboardSummary;
+    expect(positiveBody.income_summary).toEqual({
+      monthly_net_income_cents: 500000,
+      fixed_costs_brl_cents: 200000,
+      remaining_after_fixed_cents: 300000,
+      planned_contributions_cents: 0,
+      free_to_spend_cents: 300000,
+    });
+
+    await putIncome(
+      jsonRequest("http://localhost/api/settings/income", "PUT", {
+        monthly_net_income_cents: 120000,
+      }),
+    );
+
+    const negativeRes = await getDashboard(
+      new Request("http://localhost/api/dashboard?referenceDate=2026-03-02"),
+    );
+    expect(negativeRes.status).toBe(200);
+    const negativeBody = (await negativeRes.json()) as DashboardSummary;
+    expect(negativeBody.income_summary).toEqual({
+      monthly_net_income_cents: 120000,
+      fixed_costs_brl_cents: 200000,
+      remaining_after_fixed_cents: -80000,
+      planned_contributions_cents: 0,
+      free_to_spend_cents: -80000,
+    });
+
+    await putIncome(
+      jsonRequest("http://localhost/api/settings/income", "PUT", {
+        monthly_net_income_cents: null,
+      }),
+    );
+
+    const clearedRes = await getDashboard(
+      new Request("http://localhost/api/dashboard?referenceDate=2026-03-02"),
+    );
+    expect(clearedRes.status).toBe(200);
+    const clearedBody = (await clearedRes.json()) as DashboardSummary;
+    expect(clearedBody.income_summary).toEqual({
+      monthly_net_income_cents: null,
+      fixed_costs_brl_cents: 200000,
+      remaining_after_fixed_cents: null,
+      planned_contributions_cents: 0,
+      free_to_spend_cents: null,
+    });
   });
 });
