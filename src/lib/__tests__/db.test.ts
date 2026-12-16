@@ -1,0 +1,159 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { afterEach, describe, expect, it } from "vitest";
+import { closeDb, getDb, openDatabase, resolveDatabasePath } from "@/lib/db";
+import { MIGRATIONS, runMigrations, type Migration } from "@/lib/migrations";
+
+const tempDirs: string[] = [];
+
+function makeTempDir(): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "finance-db-test-"));
+  tempDirs.push(dir);
+  return dir;
+}
+
+afterEach(() => {
+  closeDb();
+  delete process.env.DATABASE_PATH;
+  while (tempDirs.length > 0) {
+    const dir = tempDirs.pop();
+    if (dir) {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }
+});
+
+describe("resolveDatabasePath", () => {
+  it("usa ./data/finance.db por padrão quando DATABASE_PATH não está definida", () => {
+    delete process.env.DATABASE_PATH;
+    expect(resolveDatabasePath()).toBe(
+      path.resolve(process.cwd(), "./data/finance.db"),
+    );
+  });
+
+  it("preserva :memory: e caminhos customizados via DATABASE_PATH", () => {
+    expect(resolveDatabasePath(":memory:")).toBe(":memory:");
+    expect(resolveDatabasePath("  ")).toBe(
+      path.resolve(process.cwd(), "./data/finance.db"),
+    );
+    expect(resolveDatabasePath("/tmp/custom.db")).toBe("/tmp/custom.db");
+  });
+});
+
+describe("openDatabase e getDb", () => {
+  it("cria diretório pai automaticamente, ativa pragmas e aplica migrations", () => {
+    const dir = makeTempDir();
+    const dbPath = path.join(dir, "nested", "sub", "finance.db");
+
+    const db = openDatabase(dbPath);
+    try {
+      expect(fs.existsSync(dbPath)).toBe(true);
+
+      const fk = db.prepare("PRAGMA foreign_keys").get() as {
+        foreign_keys: number;
+      };
+      expect(fk.foreign_keys).toBe(1);
+
+      const journal = db.prepare("PRAGMA journal_mode").get() as {
+        journal_mode: string;
+      };
+      expect(journal.journal_mode.toLowerCase()).toBe("wal");
+
+      const tables = db
+        .prepare(
+          "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name",
+        )
+        .all() as Array<{ name: string }>;
+      expect(tables.map((t) => t.name)).toEqual(
+        expect.arrayContaining(["schema_migrations", "settings"]),
+      );
+
+      const settingsCols = db
+        .prepare("PRAGMA table_info(settings)")
+        .all() as Array<{ name: string; pk: number; notnull: number }>;
+      expect(settingsCols.map((c) => c.name)).toEqual([
+        "key",
+        "value",
+        "updated_at",
+      ]);
+    } finally {
+      db.close();
+    }
+  });
+
+  it("reutiliza singleton quando DATABASE_PATH é igual e reabre se mudar", () => {
+    const dir = makeTempDir();
+    const pathA = path.join(dir, "a.db");
+    const pathB = path.join(dir, "b.db");
+
+    process.env.DATABASE_PATH = pathA;
+    const dbA1 = getDb();
+    const dbA2 = getDb();
+    expect(dbA1).toBe(dbA2);
+
+    process.env.DATABASE_PATH = pathB;
+    const dbB = getDb();
+    expect(dbA1.isOpen).toBe(false);
+    expect(dbB.isOpen).toBe(true);
+    expect(dbB === dbA1).toBe(false);
+    expect(dbB.location()).toBe(pathB);
+  });
+});
+
+describe("runMigrations", () => {
+  it("é idempotente e não reaplica migrations já registradas", () => {
+    const db = new DatabaseSync(":memory:");
+    try {
+      const firstRun = runMigrations(db);
+      expect(firstRun).toEqual(MIGRATIONS.map((m) => m.version));
+
+      const secondRun = runMigrations(db);
+      expect(secondRun).toEqual([]);
+
+      const count = db
+        .prepare("SELECT COUNT(*) AS total FROM schema_migrations")
+        .get() as { total: number };
+      expect(count.total).toBe(MIGRATIONS.length);
+    } finally {
+      db.close();
+    }
+  });
+
+  it("faz rollback se uma migration falhar sem deixar estado parcial", () => {
+    const db = new DatabaseSync(":memory:");
+    try {
+      const failingMigrations: Migration[] = [
+        ...MIGRATIONS,
+        {
+          version: 99,
+          name: "broken_migration",
+          up: (conn) => {
+            conn.exec("CREATE TABLE partial_table (id INTEGER PRIMARY KEY);");
+            throw new Error("falha simulada na migration");
+          },
+        },
+      ];
+
+      expect(() => runMigrations(db, failingMigrations)).toThrow(
+        "falha simulada na migration",
+      );
+
+      const partial = db
+        .prepare(
+          "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'partial_table'",
+        )
+        .get();
+      expect(partial).toBeUndefined();
+
+      const migration99 = db
+        .prepare("SELECT version FROM schema_migrations WHERE version = 99")
+        .get();
+      expect(migration99).toBeUndefined();
+      expect(db.isTransaction).toBe(false);
+    } finally {
+      db.close();
+    }
+  });
+});
