@@ -8,3 +8,19 @@
 /.agents/skills/project-docs/SKILL.md
 # Synced GitHub issues
 /issues/
+
+# Dependencies & build artifacts
+node_modules/
+.next/
+out/
+coverage/
+next-env.d.ts
+*.tsbuildinfo
+
+# Local SQLite database
+data/
+*.db*
+
+# Local environment files
+.env*.local
+

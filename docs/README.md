@@ -1,3 +1,7 @@
 # Documentação do projeto
 
 Use este índice para ligar guias de uso, decisões e casos de borda do projeto. Em cada guia, indique como começar e como conferir o resultado.
+
+## Guias
+
+- [Setup local, SQLite (`node:sqlite`) e PWA](setup.md) — pré-requisitos, variáveis de ambiente, migrations, instalação PWA e decisões arquiteturais.
