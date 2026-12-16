@@ -69,9 +69,20 @@ describe("openDatabase e getDb", () => {
       expect(tables.map((t) => t.name)).toEqual(
         expect.arrayContaining([
           "fixed_expenses",
+          "goal_transactions",
+          "goals",
           "schema_migrations",
           "settings",
         ]),
+      );
+
+      const indexes = db
+        .prepare(
+          "SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'goal_transactions'",
+        )
+        .all() as Array<{ name: string }>;
+      expect(indexes.map((i) => i.name)).toContain(
+        "idx_goal_transactions_goal_occurred",
       );
 
       const settingsCols = db
@@ -180,7 +191,7 @@ describe("runMigrations", () => {
       ).run("exchange_rate_USD", "6.05", "2026-01-01T00:00:00.000Z");
 
       const applied = runMigrations(db, MIGRATIONS);
-      expect(applied).toEqual([2]);
+      expect(applied).toEqual(MIGRATIONS.slice(1).map((m) => m.version));
 
       const rows = db
         .prepare(
