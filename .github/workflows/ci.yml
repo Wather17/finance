@@ -7,7 +7,7 @@ on:
     branches: [main]
 
 jobs:
-  validate:
+  lint-typecheck:
     runs-on: ubuntu-latest
 
     steps:
@@ -29,8 +29,81 @@ jobs:
       - name: Run typecheck
         run: npm run typecheck
 
-      - name: Run tests
-        run: npm test
+  test-coverage:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "26"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run tests with coverage
+        run: npm run test:coverage
+
+      - name: Write coverage summary
+        if: always()
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const summaryFile = "coverage/coverage-summary.json";
+            const stepSummary = process.env.GITHUB_STEP_SUMMARY;
+            if (!stepSummary || !fs.existsSync(summaryFile)) {
+              process.exit(0);
+            }
+            const data = JSON.parse(fs.readFileSync(summaryFile, "utf8"));
+            const { total, ...files } = data;
+            const fmt = (m) => `${m.pct.toFixed(2)}% (${m.covered}/${m.total})`;
+            const lines = [
+              "## Vitest Coverage Summary",
+              "",
+              "| Scope | Lines | Statements | Functions | Branches |",
+              "| --- | ---: | ---: | ---: | ---: |",
+              `| **Total** | **${fmt(total.lines)}** | **${fmt(total.statements)}** | **${fmt(total.functions)}** | **${fmt(total.branches)}** |`,
+            ];
+            const cwdPrefix = `${process.cwd()}/`;
+            for (const filePath of Object.keys(files).sort()) {
+              const m = files[filePath];
+              const rel = filePath.startsWith(cwdPrefix) ? filePath.slice(cwdPrefix.length) : filePath;
+              lines.push(`| \`${rel}\` | ${fmt(m.lines)} | ${fmt(m.statements)} | ${fmt(m.functions)} | ${fmt(m.branches)} |`);
+            }
+            lines.push("");
+            fs.appendFileSync(stepSummary, lines.join("\n"));
+          '
+
+      - name: Upload coverage artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: coverage/
+          if-no-files-found: ignore
+
+  build-smoke:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "26"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
 
       - name: Build production bundle
         run: npm run build
+
+      - name: Run HTTP smoke check
+        run: npm run smoke
