@@ -22,7 +22,7 @@ Sistema pessoal de organização financeira focado em despesas fixas, reserva de
    ```
 
 3. Acesse `http://localhost:3000`:
-   - `/` — Resumo consolidado (custo fixo em BRL, próximos vencimentos em 30 dias, termômetro da reserva e caixinhas)
+   - `/` — Resumo consolidado (renda líquida mensal e margem livre após custos fixos, custo fixo em BRL, próximos vencimentos em 30 dias, termômetro da reserva e caixinhas)
    - `/despesas` — Despesas Fixas, assinaturas e taxas de câmbio locais (`USD` / `EUR`)
    - `/metas` — Reserva de emergência (valor fixo ou meses de custo fixo), caixinhas e aportes/resgates
    - `/api/health` — Verificação do banco SQLite (retorna HTTP `200` com `{"status":"ok","db":"connected"}`)

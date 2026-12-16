@@ -17,6 +17,7 @@ import {
   type GoalRecord,
   type GoalWithDerived,
 } from "@/lib/goals";
+import { computeIncomeSummary, type IncomeSummary } from "@/lib/income";
 
 export const DEFAULT_UPCOMING_DAYS_WINDOW = 30;
 export const DEFAULT_URGENT_DAYS_THRESHOLD = 7;
@@ -49,6 +50,7 @@ export interface DashboardSummary {
   has_foreign_currency_expenses: boolean;
   upcoming_due_expenses: UpcomingDueExpense[];
   emergency_fund: EmergencyFundDashboardBlock;
+  income_summary: IncomeSummary;
   goals: {
     count: number;
     total_balance_cents: number;
@@ -61,6 +63,8 @@ export interface BuildDashboardSummaryInput {
   exchangeRates: ExchangeRates;
   goals: ReadonlyArray<GoalRecord>;
   goalBalancesById: ReadonlyMap<number, number> | Readonly<Record<number, number>>;
+  monthlyNetIncomeCents?: number | null;
+  plannedContributionsCents?: number;
   referenceDate?: string | Date;
   upcomingDaysWindow?: number;
   urgentDaysThreshold?: number;
@@ -97,6 +101,8 @@ export function buildDashboardSummary({
   exchangeRates,
   goals,
   goalBalancesById,
+  monthlyNetIncomeCents = null,
+  plannedContributionsCents = 0,
   referenceDate = getTodayCivilDate(),
   upcomingDaysWindow = DEFAULT_UPCOMING_DAYS_WINDOW,
   urgentDaysThreshold = DEFAULT_URGENT_DAYS_THRESHOLD,
@@ -161,6 +167,12 @@ export function buildDashboardSummary({
     fixedCosts.total_monthly_brl_cents,
   );
 
+  const incomeSummary = computeIncomeSummary({
+    monthlyNetIncomeCents,
+    fixedCostsBrlCents: fixedCosts.total_monthly_brl_cents,
+    plannedContributionsCents,
+  });
+
   return {
     reference_date: normalizedRef,
     exchange_rates: {
@@ -178,6 +190,7 @@ export function buildDashboardSummary({
       months_covered: goalsSummary.emergency_fund_months_covered,
       has_fixed_expenses: fixedCosts.total_monthly_brl_cents > 0,
     },
+    income_summary: incomeSummary,
     goals: {
       count: goalsSummary.goals_count,
       total_balance_cents: goalsSummary.total_balance_cents,

@@ -5,6 +5,7 @@ import { getExchangeRates } from "@/lib/exchange-rates";
 import { getTodayCivilDate } from "@/lib/expenses";
 import { listFixedExpenses } from "@/lib/expenses-repository";
 import { getGoalBalancesMap, listGoals } from "@/lib/goals-repository";
+import { getMonthlyNetIncome } from "@/lib/income";
 
 export function getDashboardSummary(
   db: DatabaseSync = getDb(),
@@ -14,12 +15,14 @@ export function getDashboardSummary(
   const exchangeRates = getExchangeRates(db);
   const goals = listGoals(db);
   const goalBalancesById = getGoalBalancesMap(db);
+  const incomeSetting = getMonthlyNetIncome(db);
 
   return buildDashboardSummary({
     expenses,
     exchangeRates,
     goals,
     goalBalancesById,
+    monthlyNetIncomeCents: incomeSetting.monthly_net_income_cents,
     referenceDate,
   });
 }
