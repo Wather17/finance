@@ -41,9 +41,22 @@ Os arquivos de banco (`data/` e `*.db*`) são ignorados pelo Git.
 
 ## Instalação como PWA no notebook (Chromium / Edge)
 
-1. Com a aplicação rodando em `http://localhost:3000` (via `npm run dev` ou `npm run build && npm run start`), abra no Google Chrome ou Microsoft Edge.
+1. Com a aplicação rodando em `http://127.0.0.1:3000` (via `npm run dev`, pacote standalone `./start.sh` ou serviço `systemd --user`), abra no Google Chrome ou Microsoft Edge.
 2. O navegador carregará o manifesto em `/manifest.webmanifest` e os ícones em `/icons/`.
 3. Clique no ícone de instalação na barra de endereços (ou no menu do navegador em **Instalar Finance**) para abrir como aplicativo standalone no notebook.
+
+## Build standalone e Release para Notebook Linux
+
+Com `output: "standalone"` habilitado em `next.config.ts`, é possível gerar um pacote autossuficiente (`.tar.gz` + `SHA256SUMS.txt`) para rodar no notebook sem `npm install` de desenvolvimento:
+
+```bash
+npm run build
+npm run package:standalone
+```
+
+Os artefatos são gerados em `dist/` (`dist/finance-standalone-<versão>.tar.gz` e `dist/SHA256SUMS.txt`). O launcher `start.sh` exige Node.js `>= 26`, escuta em `127.0.0.1:3000` por padrão e persiste o banco fora da pasta da versão em `$HOME/.local/share/finance/finance.db`.
+
+Consulte o guia completo de publicação via GitHub Releases (`.github/workflows/release.yml`), atualização segura sem perda do banco e unit `systemd --user` em [docs/release.md](docs/release.md).
 
 ## Scripts de validação e CI
 
@@ -53,12 +66,14 @@ npm run typecheck
 npm test
 npm run test:coverage
 npm run build
+npm run package:standalone
 npm run smoke
 ```
 
 - `npm run test:coverage`: executa o Vitest com `@vitest/coverage-v8` e exige mínimo de `80%` em `lines`, `functions` e `statements` para `src/lib/**/*.ts` e `src/app/api/**/*.ts`.
-- `npm run smoke`: executa `scripts/smoke-server.mjs` após `npm run build`, subindo o servidor em porta livre com `DATABASE_PATH` temporário isolado e validando HTTP `200` em `/api/health`, `/`, `/despesas`, `/metas`, `/manifest.webmanifest` e `/icons/icon-192x192.png`.
-- No GitHub Actions (`.github/workflows/ci.yml`), PRs e pushes para `main` rodam 3 jobs paralelos: `lint-typecheck`, `test-coverage` (com resumo em `$GITHUB_STEP_SUMMARY` e artifact `coverage`) e `build-smoke`.
+- `npm run package:standalone`: monta `dist/finance/` (`.next/standalone` + `.next/static` + `public/` + `start.sh`) e gera `dist/finance-standalone-<versão>.tar.gz` e `dist/SHA256SUMS.txt`.
+- `npm run smoke`: executa `scripts/smoke-server.mjs` após `npm run build`, subindo o servidor standalone montado em porta livre com `DATABASE_PATH` temporário isolado e validando HTTP `200` em `/api/health`, `/`, `/despesas`, `/metas`, `/manifest.webmanifest`, `/icons/icon-192x192.png` e assets `/_next/static/`.
+- No GitHub Actions (`.github/workflows/ci.yml`), PRs e pushes para `main` rodam 3 jobs paralelos: `lint-typecheck`, `test-coverage` (com resumo em `$GITHUB_STEP_SUMMARY` e artifact `coverage`) e `build-smoke`. Tags `v*.*.*` (ou `workflow_dispatch`) disparam `.github/workflows/release.yml`.
 
 ## Documentação adicional
 

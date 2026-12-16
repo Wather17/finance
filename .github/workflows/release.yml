@@ -1,0 +1,99 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag da release (ex.: v0.1.0). Vazio usa v<version> do package.json."
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "26"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Resolve release tag and version
+        id: meta
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          if [ "${{ github.event_name }}" = "push" ]; then
+            TAG="${GITHUB_REF_NAME}"
+          elif [ -n "${INPUT_TAG}" ]; then
+            TAG="${INPUT_TAG}"
+          else
+            PKG_VERSION="$(node -p 'require("./package.json").version')"
+            TAG="v${PKG_VERSION}"
+          fi
+
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
+            echo "Tag inválida: ${TAG}. Esperado formato v<major>.<minor>.<patch>." >&2
+            exit 1
+          fi
+
+          VERSION="${TAG#v}"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+
+      - name: Run lint
+        run: npm run lint
+
+      - name: Run typecheck
+        run: npm run typecheck
+
+      - name: Run tests with coverage
+        run: npm run test:coverage
+
+      - name: Build standalone production bundle
+        run: npm run build
+
+      - name: Package standalone tarball
+        run: npm run package:standalone -- --version "${{ steps.meta.outputs.version }}"
+
+      - name: Verify tarball checksum
+        working-directory: dist
+        run: sha256sum -c SHA256SUMS.txt
+
+      - name: Smoke test extracted tarball via start.sh
+        run: |
+          EXTRACT_DIR="$(mktemp -d /tmp/finance-release-smoke-XXXXXX)"
+          trap 'rm -rf "$EXTRACT_DIR"' EXIT
+          tar -xzf "dist/finance-standalone-${{ steps.meta.outputs.version }}.tar.gz" -C "$EXTRACT_DIR"
+          test -x "$EXTRACT_DIR/finance/start.sh"
+          test -f "$EXTRACT_DIR/finance/server.js"
+          test -d "$EXTRACT_DIR/finance/.next/static"
+          test -d "$EXTRACT_DIR/finance/public"
+          node scripts/smoke-server.mjs \
+            --launcher "$EXTRACT_DIR/finance/start.sh" \
+            --cwd "$EXTRACT_DIR/finance"
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: ${{ steps.meta.outputs.tag }}
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: |
+            dist/finance-standalone-*.tar.gz
+            dist/SHA256SUMS.txt

@@ -11,16 +11,17 @@ const SHUTDOWN_TIMEOUT_MS = 5_000;
 
 const SMOKE_ROUTES = [
   { path: "/api/health", verifyJson: true },
-  { path: "/", verifyJson: false },
-  { path: "/despesas", verifyJson: false },
-  { path: "/metas", verifyJson: false },
-  { path: "/manifest.webmanifest", verifyJson: false },
-  { path: "/icons/icon-192x192.png", verifyJson: false },
+  { path: "/", verifyHtmlAssets: true },
+  { path: "/despesas" },
+  { path: "/metas" },
+  { path: "/manifest.webmanifest" },
+  { path: "/icons/icon-192x192.png" },
 ];
 
 function parseCliArgs(argv) {
   const options = {
     serverPath: process.env.SMOKE_SERVER_PATH || "",
+    launcherPath: process.env.SMOKE_LAUNCHER_PATH || "",
     cwd: process.env.SMOKE_CWD || "",
   };
 
@@ -31,6 +32,11 @@ function parseCliArgs(argv) {
       i += 1;
     } else if (arg.startsWith("--server=")) {
       options.serverPath = arg.slice("--server=".length);
+    } else if (arg === "--launcher" && argv[i + 1]) {
+      options.launcherPath = argv[i + 1];
+      i += 1;
+    } else if (arg.startsWith("--launcher=")) {
+      options.launcherPath = arg.slice("--launcher=".length);
     } else if (arg === "--cwd" && argv[i + 1]) {
       options.cwd = argv[i + 1];
       i += 1;
@@ -71,6 +77,46 @@ function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+function assembleStandaloneBundle(rootDir, targetDir) {
+  const standaloneDir = path.join(rootDir, ".next", "standalone");
+  const serverFile = path.join(standaloneDir, "server.js");
+  const staticDir = path.join(rootDir, ".next", "static");
+  const publicDir = path.join(rootDir, "public");
+
+  if (!fs.existsSync(serverFile)) {
+    throw new Error(
+      `Build standalone não encontrado em ${serverFile}. Execute \`npm run build\` antes de \`npm run smoke\`.`,
+    );
+  }
+  if (!fs.existsSync(staticDir)) {
+    throw new Error(`Diretório .next/static não encontrado em ${staticDir}.`);
+  }
+  if (!fs.existsSync(publicDir)) {
+    throw new Error(`Diretório public/ não encontrado em ${publicDir}.`);
+  }
+
+  fs.cpSync(standaloneDir, targetDir, {
+    recursive: true,
+    verbatimSymlinks: true,
+  });
+
+  const targetStaticDir = path.join(targetDir, ".next", "static");
+  fs.mkdirSync(path.dirname(targetStaticDir), { recursive: true });
+  fs.cpSync(staticDir, targetStaticDir, { recursive: true });
+
+  fs.cpSync(publicDir, path.join(targetDir, "public"), { recursive: true });
+
+  return path.join(targetDir, "server.js");
+}
+
+function extractStaticAssets(html) {
+  const matches = html.match(/\/_next\/static\/[^"'\s<>]+/g) ?? [];
+  const unique = [...new Set(matches)];
+  const cssAsset = unique.find((asset) => asset.endsWith(".css"));
+  const jsAsset = unique.find((asset) => asset.endsWith(".js"));
+  return [cssAsset, jsAsset].filter(Boolean);
+}
+
 async function waitForHealth(baseUrl, childState) {
   const deadline = Date.now() + HEALTH_TIMEOUT_MS;
   let lastError = "Servidor ainda não respondeu.";
@@ -106,13 +152,29 @@ async function waitForHealth(baseUrl, childState) {
   );
 }
 
+async function verifyAsset(baseUrl, assetPath) {
+  const response = await fetch(`${baseUrl}${assetPath}`);
+  if (response.status !== 200) {
+    await response.arrayBuffer();
+    throw new Error(
+      `Asset estático ${assetPath} retornou HTTP ${response.status} (esperado 200).`,
+    );
+  }
+  await response.arrayBuffer();
+  console.log(`[smoke] OK 200 ${assetPath}`);
+}
+
 async function verifyRoutes(baseUrl) {
+  const discoveredAssets = [];
+
   for (const route of SMOKE_ROUTES) {
     const url = `${baseUrl}${route.path}`;
     const response = await fetch(url);
     if (response.status !== 200) {
       await response.arrayBuffer();
-      throw new Error(`Rota ${route.path} retornou HTTP ${response.status} (esperado 200).`);
+      throw new Error(
+        `Rota ${route.path} retornou HTTP ${response.status} (esperado 200).`,
+      );
     }
 
     if (route.verifyJson) {
@@ -122,11 +184,24 @@ async function verifyRoutes(baseUrl) {
           `Rota ${route.path} retornou payload inválido: ${JSON.stringify(payload)}`,
         );
       }
+    } else if (route.verifyHtmlAssets) {
+      const html = await response.text();
+      const assets = extractStaticAssets(html);
+      if (assets.length === 0) {
+        throw new Error(
+          `Nenhum asset /_next/static/ encontrado no HTML de ${route.path}.`,
+        );
+      }
+      discoveredAssets.push(...assets);
     } else {
       await response.arrayBuffer();
     }
 
     console.log(`[smoke] OK 200 ${route.path}`);
+  }
+
+  for (const assetPath of [...new Set(discoveredAssets)]) {
+    await verifyAsset(baseUrl, assetPath);
   }
 }
 
@@ -155,25 +230,43 @@ async function main() {
   const dbPath = path.join(tempDir, "finance.db");
   const baseUrl = `http://${HOST}:${port}`;
 
-  const childCwd = options.cwd
-    ? path.resolve(process.cwd(), options.cwd)
-    : process.cwd();
+  let spawnCommand;
+  let spawnArgs;
+  let childCwd;
 
-  let commandArgs;
-  if (options.serverPath) {
-    const resolvedServer = path.resolve(process.cwd(), options.serverPath);
-    if (!fs.existsSync(resolvedServer)) {
-      fs.rmSync(tempDir, { recursive: true, force: true });
-      throw new Error(`Servidor customizado não encontrado: ${resolvedServer}`);
+  try {
+    if (options.launcherPath) {
+      const resolvedLauncher = path.resolve(process.cwd(), options.launcherPath);
+      if (!fs.existsSync(resolvedLauncher)) {
+        throw new Error(`Launcher não encontrado: ${resolvedLauncher}`);
+      }
+      spawnCommand = resolvedLauncher;
+      spawnArgs = [];
+      childCwd = options.cwd
+        ? path.resolve(process.cwd(), options.cwd)
+        : path.dirname(resolvedLauncher);
+    } else if (options.serverPath) {
+      const resolvedServer = path.resolve(process.cwd(), options.serverPath);
+      if (!fs.existsSync(resolvedServer)) {
+        throw new Error(
+          `Servidor standalone não encontrado: ${resolvedServer}`,
+        );
+      }
+      spawnCommand = process.execPath;
+      spawnArgs = [resolvedServer];
+      childCwd = options.cwd
+        ? path.resolve(process.cwd(), options.cwd)
+        : path.dirname(resolvedServer);
+    } else {
+      const stageDir = path.join(tempDir, "standalone");
+      const assembledServer = assembleStandaloneBundle(process.cwd(), stageDir);
+      spawnCommand = process.execPath;
+      spawnArgs = [assembledServer];
+      childCwd = stageDir;
     }
-    commandArgs = [resolvedServer];
-  } else {
-    const nextBin = path.resolve(process.cwd(), "node_modules/next/dist/bin/next");
-    if (!fs.existsSync(nextBin)) {
-      fs.rmSync(tempDir, { recursive: true, force: true });
-      throw new Error(`Binário do Next.js não encontrado em ${nextBin}.`);
-    }
-    commandArgs = [nextBin, "start", "-H", HOST, "-p", String(port)];
+  } catch (error) {
+    fs.rmSync(tempDir, { recursive: true, force: true });
+    throw error;
   }
 
   const outputChunks = [];
@@ -183,9 +276,11 @@ async function main() {
     signal: null,
   };
 
-  console.log(`[smoke] Subindo servidor em ${baseUrl} com DATABASE_PATH=${dbPath}`);
+  console.log(
+    `[smoke] Subindo servidor standalone em ${baseUrl} (cwd=${childCwd}) com DATABASE_PATH=${dbPath}`,
+  );
 
-  const child = spawn(process.execPath, commandArgs, {
+  const child = spawn(spawnCommand, spawnArgs, {
     cwd: childCwd,
     env: {
       ...process.env,
@@ -224,7 +319,9 @@ async function main() {
   try {
     await waitForHealth(baseUrl, childState);
     await verifyRoutes(baseUrl);
-    console.log("[smoke] Todas as rotas responderam HTTP 200 com sucesso.");
+    console.log(
+      "[smoke] Servidor standalone e assets responderam HTTP 200 com sucesso.",
+    );
   } catch (error) {
     const logs = outputChunks.join("").trim();
     if (logs) {

@@ -105,5 +105,12 @@ jobs:
       - name: Build production bundle
         run: npm run build
 
-      - name: Run HTTP smoke check
-        run: npm run smoke
+      - name: Package standalone bundle
+        run: npm run package:standalone
+
+      - name: Verify package checksums
+        working-directory: dist
+        run: sha256sum -c SHA256SUMS.txt
+
+      - name: Run HTTP smoke check on standalone bundle
+        run: npm run smoke -- --server dist/finance/server.js --cwd dist/finance

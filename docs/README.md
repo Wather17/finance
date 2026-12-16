@@ -9,3 +9,4 @@ Use este índice para ligar guias de uso, decisões e casos de borda do projeto.
 - [Reserva de emergência, caixinhas e movimentações](goals.md) — schema `goals`/`goal_transactions`, cálculo dinâmico por meses de custo fixo, aportes/resgates e casos de borda.
 - [Painel principal (Dashboard)](dashboard.md) — renda líquida e margem livre, consolidação de custo fixo, vencimentos em 7/30 dias, termômetro da reserva e `force-dynamic`.
 - [CI de Pull Requests, cobertura e smoke HTTP](ci.md) — os 3 jobs paralelos (`lint-typecheck`, `test-coverage`, `build-smoke`), thresholds Vitest (`>= 80%`) e `scripts/smoke-server.mjs`.
+- [Build standalone, GitHub Releases e `systemd --user`](release.md) — empacotamento `.tar.gz`, `SHA256SUMS.txt`, workflow de release, atualização segura do SQLite e serviço local no notebook Linux.
