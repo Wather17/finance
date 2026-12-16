@@ -1,0 +1,98 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { GET as getDashboard } from "@/app/api/dashboard/route";
+import { POST as createExpense } from "@/app/api/fixed-expenses/route";
+import { POST as createGoal } from "@/app/api/goals/route";
+import { POST as createTransaction } from "@/app/api/goals/[id]/transactions/route";
+import type { DashboardSummary } from "@/lib/dashboard";
+import { closeDb } from "@/lib/db";
+
+const tempDirs: string[] = [];
+
+function setupTempDb(): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "finance-dashboard-api-"));
+  tempDirs.push(dir);
+  const dbPath = path.join(dir, "test.db");
+  process.env.DATABASE_PATH = dbPath;
+  return dbPath;
+}
+
+function jsonRequest(url: string, method: string, body: unknown): Request {
+  return new Request(url, {
+    method,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+beforeEach(() => {
+  setupTempDb();
+});
+
+afterEach(() => {
+  closeDb();
+  delete process.env.DATABASE_PATH;
+  while (tempDirs.length > 0) {
+    const dir = tempDirs.pop();
+    if (dir) {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }
+});
+
+describe("API /api/dashboard", () => {
+  it("consolida despesas, vencimentos e caixinhas do SQLite e valida referenceDate", async () => {
+    const invalidDateRes = await getDashboard(
+      new Request("http://localhost/api/dashboard?referenceDate=invalida"),
+    );
+    expect(invalidDateRes.status).toBe(400);
+
+    await createExpense(
+      jsonRequest("http://localhost/api/fixed-expenses", "POST", {
+        name: "Internet",
+        amount_cents: 10000,
+        currency: "BRL",
+        billing_cycle: "monthly",
+        due_day: 5,
+      }),
+    );
+
+    const goalRes = await createGoal(
+      jsonRequest("http://localhost/api/goals", "POST", {
+        name: "Reserva de Emergência",
+        kind: "emergency_fund",
+        target_mode: "months_of_fixed_expenses",
+        target_months: 6,
+      }),
+    );
+    const { item: goal } = (await goalRes.json()) as { item: { id: number } };
+
+    await createTransaction(
+      jsonRequest(
+        `http://localhost/api/goals/${goal.id}/transactions`,
+        "POST",
+        {
+          type: "deposit",
+          amount_cents: 35000,
+          occurred_on: "2026-03-01",
+        },
+      ),
+      { params: Promise.resolve({ id: String(goal.id) }) },
+    );
+
+    const res = await getDashboard(
+      new Request("http://localhost/api/dashboard?referenceDate=2026-03-02"),
+    );
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as DashboardSummary;
+
+    expect(body.fixed_costs.total_monthly_brl_cents).toBe(10000);
+    expect(body.upcoming_due_expenses).toHaveLength(1);
+    expect(body.upcoming_due_expenses[0]?.days_until_due).toBe(3);
+    expect(body.upcoming_due_expenses[0]?.is_urgent).toBe(true);
+    expect(body.emergency_fund.months_covered).toBe(3.5);
+    expect(body.goals.total_balance_cents).toBe(35000);
+  });
+});
