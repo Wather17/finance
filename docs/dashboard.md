@@ -4,11 +4,11 @@
 
 1. Inicie a aplicação (`npm run dev` ou `npm run build && npm run start`) e acesse `/`.
 2. O painel inicial exibe 5 blocos consolidados:
-   - **Renda líquida mensal e margem livre**: permite informar, editar e limpar a renda líquida mensal em `BRL` diretamente em `/` (persistida na tabela `settings` sob a chave `monthly_net_income_cents` via `GET`/`PUT /api/settings/income`), exibindo `Renda líquida mensal`, `Custos fixos comprometidos`, `Sobra após custos fixos`, `Aportes planejados` e `Livre para gastar no mês` (preservando e destacando valores negativos quando os compromissos superam a renda).
+   - **Renda líquida mensal e margem livre**: permite informar, editar e limpar a renda líquida mensal em `BRL` diretamente em `/` (persistida na tabela `settings` sob a chave `monthly_net_income_cents` via `GET`/`PUT /api/settings/income`), exibindo `Renda líquida mensal`, `Custos fixos comprometidos`, `Sobra após custos fixos`, `Aportes planejados` (somados automaticamente dos `monthly_contribution_cents` das caixinhas) e `Livre para gastar no mês` (preservando e destacando valores negativos quando os compromissos superam a renda).
    - **Custo fixo comprometido**: total mensal e anual equivalente em `BRL`, além de breakdown por moeda ativa (`BRL`, `USD`, `EUR`) quando houver despesas estrangeiras.
-   - **Termômetro da reserva de emergência**: soma das caixinhas `emergency_fund`, meses de custo fixo cobertos (com 1 casa decimal) e progresso em relação à meta consolidada.
+   - **Termômetro da reserva de emergência**: soma das caixinhas `emergency_fund`, meses de custo fixo cobertos (com 1 casa decimal), progresso em relação à meta consolidada, aporte mensal planejado consolidado e projeção de meses até atingir a meta.
    - **Próximos vencimentos (30 dias)**: despesas `active` com vencimento nos próximos `0..30` dias ordenadas da mais próxima para a mais distante, com destaque visual para `<= 7` dias (`Hoje`, `Amanhã` ou `Em X dias`).
-   - **Resumo das caixinhas**: lista compacta de todas as caixinhas com saldo atual, meta efetiva, progresso e atalho para `/metas`.
+   - **Resumo das caixinhas**: lista compacta de todas as caixinhas com saldo atual, meta efetiva, progresso, aporte planejado, projeção de meses até a meta e atalho para `/metas`.
 3. Também é possível consultar ou atualizar a renda líquida e inspecionar o JSON consolidado via API (com `referenceDate` opcional para inspeção determinística):
 
    ```bash
@@ -23,7 +23,7 @@
 
 ## Decisões e consistência
 
-- **Lógica agregadora pura (`src/lib/dashboard.ts` e `src/lib/income.ts`)**: `buildDashboardSummary(...)` reutiliza diretamente `summarizeFixedExpenses`, `enrichFixedExpense` (`src/lib/expenses.ts`), `enrichGoal`, `summarizeGoals` (`src/lib/goals.ts`) e `computeIncomeSummary` (`src/lib/income.ts`), evitando qualquer duplicação de fórmulas financeiras nos componentes React.
+- **Lógica agregadora pura (`src/lib/dashboard.ts` e `src/lib/income.ts`)**: `buildDashboardSummary(...)` reutiliza diretamente `summarizeFixedExpenses`, `enrichFixedExpense` (`src/lib/expenses.ts`), `enrichGoal`, `summarizeGoals` (`src/lib/goals.ts`) e `computeIncomeSummary` (`src/lib/income.ts`), alimentando `income_summary.planned_contributions_cents` com `goalsSummary.total_planned_monthly_contribution_cents` (respeitando override explícito quando fornecido em testes) e consolidando `remaining_to_target_cents`, `planned_monthly_contribution_cents` e `estimated_months_to_target` em `emergency_fund`.
 - **Persistência em `settings` (`monthly_net_income_cents`)**: armazena a renda mensal em centavos `INTEGER >= 0` e remove a chave quando o usuário limpa para `null`.
 - **Renderização dinâmica (`export const dynamic = "force-dynamic"`)**: aplicada em `src/app/page.tsx`, `GET /api/dashboard` e `/api/settings/income` para impedir cache estático do Next.js App Router, garantindo que alterações em `/`, `/despesas` ou `/metas` apareçam imediatamente.
 
