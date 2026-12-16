@@ -12,6 +12,7 @@ import {
   type FixedExpensesSummary,
 } from "@/lib/expenses";
 import {
+  computeRemainingToTargetCents,
   enrichGoal,
   summarizeGoals,
   type GoalRecord,
@@ -38,8 +39,11 @@ export interface EmergencyFundDashboardBlock {
   count: number;
   total_balance_cents: number;
   total_target_cents: number;
+  remaining_to_target_cents: number;
   progress_percent: number;
   months_covered: number | null;
+  planned_monthly_contribution_cents: number;
+  estimated_months_to_target: number | null;
   has_fixed_expenses: boolean;
 }
 
@@ -102,7 +106,7 @@ export function buildDashboardSummary({
   goals,
   goalBalancesById,
   monthlyNetIncomeCents = null,
-  plannedContributionsCents = 0,
+  plannedContributionsCents,
   referenceDate = getTodayCivilDate(),
   upcomingDaysWindow = DEFAULT_UPCOMING_DAYS_WINDOW,
   urgentDaysThreshold = DEFAULT_URGENT_DAYS_THRESHOLD,
@@ -167,10 +171,14 @@ export function buildDashboardSummary({
     fixedCosts.total_monthly_brl_cents,
   );
 
+  const effectivePlannedContributionsCents =
+    plannedContributionsCents ??
+    goalsSummary.total_planned_monthly_contribution_cents;
+
   const incomeSummary = computeIncomeSummary({
     monthlyNetIncomeCents,
     fixedCostsBrlCents: fixedCosts.total_monthly_brl_cents,
-    plannedContributionsCents,
+    plannedContributionsCents: effectivePlannedContributionsCents,
   });
 
   return {
@@ -186,8 +194,15 @@ export function buildDashboardSummary({
       count: goalsSummary.emergency_fund_count,
       total_balance_cents: goalsSummary.emergency_fund_balance_cents,
       total_target_cents: goalsSummary.emergency_fund_target_cents,
+      remaining_to_target_cents: computeRemainingToTargetCents(
+        goalsSummary.emergency_fund_balance_cents,
+        goalsSummary.emergency_fund_target_cents,
+      ),
       progress_percent: goalsSummary.emergency_fund_progress_percent,
       months_covered: goalsSummary.emergency_fund_months_covered,
+      planned_monthly_contribution_cents:
+        goalsSummary.emergency_fund_planned_contribution_cents,
+      estimated_months_to_target: goalsSummary.emergency_fund_estimated_months,
       has_fixed_expenses: fixedCosts.total_monthly_brl_cents > 0,
     },
     income_summary: incomeSummary,

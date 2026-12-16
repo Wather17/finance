@@ -1,7 +1,10 @@
 import Link from "next/link";
 import type { EmergencyFundDashboardBlock } from "@/lib/dashboard";
 import { formatCurrencyCents } from "@/lib/expenses";
-import { formatMonthsPtBr } from "@/lib/goals";
+import {
+  formatMonthsDurationPtBr,
+  formatMonthsPtBr,
+} from "@/lib/goals";
 
 interface EmergencyFundBlockProps {
   emergencyFund: EmergencyFundDashboardBlock;
@@ -111,6 +114,78 @@ export function EmergencyFundBlock({ emergencyFund }: EmergencyFundBlockProps) {
                 {emergencyFund.count === 1
                   ? "caixinha de reserva consolidada"
                   : "caixinhas de reserva consolidadas"}
+              </p>
+
+              <p
+                data-testid="dashboard-emergency-projection"
+                className="mt-2 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-700"
+              >
+                {emergencyFund.total_target_cents <= 0 ? (
+                  emergencyFund.planned_monthly_contribution_cents > 0 ? (
+                    <>
+                      Aporte planejado:{" "}
+                      <strong className="font-semibold text-slate-900">
+                        {formatCurrencyCents(
+                          emergencyFund.planned_monthly_contribution_cents,
+                          "BRL",
+                        )}
+                        /mês
+                      </strong>{" "}
+                      · projeção aguarda custo fixo ativo
+                    </>
+                  ) : (
+                    "Sem aporte mensal planejado"
+                  )
+                ) : emergencyFund.estimated_months_to_target === 0 ? (
+                  <>
+                    <strong className="font-semibold text-emerald-700">
+                      Meta atingida
+                    </strong>
+                    {emergencyFund.planned_monthly_contribution_cents > 0
+                      ? ` · aporte planejado: ${formatCurrencyCents(
+                          emergencyFund.planned_monthly_contribution_cents,
+                          "BRL",
+                        )}/mês`
+                      : ""}
+                  </>
+                ) : emergencyFund.estimated_months_to_target !== null ? (
+                  <>
+                    Com{" "}
+                    <strong className="font-semibold text-slate-900">
+                      {formatCurrencyCents(
+                        emergencyFund.planned_monthly_contribution_cents,
+                        "BRL",
+                      )}
+                      /mês
+                    </strong>
+                    ,{" "}
+                    {emergencyFund.estimated_months_to_target === 1
+                      ? "falta"
+                      : "faltam"}{" "}
+                    <strong className="font-semibold text-emerald-700">
+                      {formatMonthsDurationPtBr(
+                        emergencyFund.estimated_months_to_target,
+                      )}
+                    </strong>{" "}
+                    para atingir a meta (faltam{" "}
+                    {formatCurrencyCents(
+                      emergencyFund.remaining_to_target_cents,
+                      "BRL",
+                    )}
+                    )
+                  </>
+                ) : (
+                  <>
+                    Faltam{" "}
+                    <strong className="font-semibold text-slate-900">
+                      {formatCurrencyCents(
+                        emergencyFund.remaining_to_target_cents,
+                        "BRL",
+                      )}
+                    </strong>{" "}
+                    · sem aporte mensal planejado
+                  </>
+                )}
               </p>
             </div>
           </div>
