@@ -1,6 +1,7 @@
 import { EmergencyFundBlock } from "@/components/dashboard/EmergencyFundBlock";
 import { FixedCostBlock } from "@/components/dashboard/FixedCostBlock";
 import { GoalsOverviewBlock } from "@/components/dashboard/GoalsOverviewBlock";
+import { NetIncomeBlock } from "@/components/dashboard/NetIncomeBlock";
 import { UpcomingDueBlock } from "@/components/dashboard/UpcomingDueBlock";
 import { getDashboardSummary } from "@/lib/dashboard-repository";
 import { getDb } from "@/lib/db";
@@ -27,6 +28,8 @@ export default function HomePage() {
           Referência: {formatCivilDateBr(summary.reference_date)}
         </p>
       </div>
+
+      <NetIncomeBlock incomeSummary={summary.income_summary} />
 
       <div className="grid gap-4 lg:grid-cols-2">
         <FixedCostBlock
