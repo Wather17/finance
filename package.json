@@ -11,7 +11,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
-    "smoke": "node scripts/smoke-server.mjs"
+    "smoke": "node scripts/smoke-server.mjs",
+    "package:standalone": "node scripts/package-standalone.mjs"
   },
   "dependencies": {
     "next": "^16.5.2",

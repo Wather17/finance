@@ -16,9 +16,9 @@
    npm run build && npm run smoke
    ```
 
-   Resultado esperado: o script `scripts/smoke-server.mjs` aloca uma porta livre em `127.0.0.1`, cria um banco SQLite temporário isolado em `os.tmpdir()`, aguarda `GET /api/health` responder HTTP `200` (`{"status":"ok","db":"connected"}`), confirma HTTP `200` em `/`, `/despesas`, `/metas`, `/manifest.webmanifest` e `/icons/icon-192x192.png`, e encerra o processo e diretório temporário ao final.
+   Resultado esperado: o script `scripts/smoke-server.mjs` aloca uma porta livre em `127.0.0.1`, cria um banco SQLite temporário isolado em `os.tmpdir()`, sobe o servidor standalone montado (`node .../server.js`), aguarda `GET /api/health` responder HTTP `200` (`{"status":"ok","db":"connected"}`), confirma HTTP `200` em `/`, `/despesas`, `/metas`, `/manifest.webmanifest`, `/icons/icon-192x192.png` e assets `/_next/static/`, e encerra o processo e diretório temporário ao final.
 
-   > Para reutilizar o smoke check em outros entrypoints (como builds standalone), `scripts/smoke-server.mjs` aceita `--server <caminho>` / `SMOKE_SERVER_PATH` e `--cwd <diretório>` / `SMOKE_CWD`.
+   > Para apontar o smoke check para um bundle ou launcher específico (como na extração do tarball de release), `scripts/smoke-server.mjs` aceita `--server <caminho>` / `SMOKE_SERVER_PATH`, `--launcher <caminho>` / `SMOKE_LAUNCHER_PATH` e `--cwd <diretório>` / `SMOKE_CWD`.
 
 ## Pipeline no GitHub Actions (`.github/workflows/ci.yml`)
 
@@ -26,7 +26,7 @@ Em `push` e `pull_request` para `main`, o workflow executa **3 jobs paralelos** 
 
 1. **`lint-typecheck`**: executa `npm ci`, `npm run lint` e `npm run typecheck`.
 2. **`test-coverage`**: executa `npm ci`, `npm run test:coverage`, escreve a tabela resumida de cobertura em `$GITHUB_STEP_SUMMARY` a partir de `coverage/coverage-summary.json` e envia `coverage/` como artifact (`coverage`, com `if: always()`).
-3. **`build-smoke`**: executa `npm ci`, `npm run build` e `npm run smoke`.
+3. **`build-smoke`**: executa `npm ci`, `npm run build`, `npm run package:standalone`, valida `dist/SHA256SUMS.txt` (`sha256sum -c`) e executa `npm run smoke -- --server dist/finance/server.js --cwd dist/finance`.
 
 ## Decisões e casos de borda
 
